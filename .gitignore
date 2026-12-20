@@ -1,0 +1,28 @@
+build/
+build-*/
+.vs/
+*.user
+
+# Build products
+*.vst3
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.obj
+
+# Temporary test audio and media
+*.wav
+tools/testmedia/
+
+# Local logs, screenshots, sync zips, and machine-specific dumps
+*.log
+*.zip
+tools/pluginval-logs/
+tools/*.png
+tools/backup-*/
+tools/settings*.xml
+power-fix/
+build-start.txt
