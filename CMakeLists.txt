@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 
-project(ArcBlueEQ32 VERSION 0.1.0 LANGUAGES C CXX)
+project(ArcBlueEQ32 VERSION 0.2.0
+ LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,7 +59,8 @@ target_sources(ArcBlueEQ32 PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/ParametricEq.cpp
-    Source/ParametricPanel.cpp)
+    Source/ParametricPanel.cpp
+    Source/ParametricCurveOverlay.cpp)
 
 # Standalone-only audio-device guard + picker bridge (not compiled into the VST3)
 target_sources(ArcBlueEQ32_Standalone PRIVATE Source/StandaloneBridge.cpp)

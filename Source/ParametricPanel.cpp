@@ -14,8 +14,15 @@ namespace
 }
 
 ParametricPanel::ParametricPanel (ArcBlueEQ32AudioProcessor& p)
-    : processor (p)
+    : processor (p),
+      curveOverlay (p.apvts, [this]
+      {
+          const double live = processor.getLiveSampleRate();
+          return live > 0.0 ? live : juce::jmax (44100.0, processor.getSampleRate());
+      })
 {
+    addAndMakeVisible (curveOverlay);
+
     for (int b = 0; b < kNumPeqBands; ++b)
     {
         auto& c = bands[(size_t) b];
@@ -72,25 +79,6 @@ ParametricPanel::ParametricPanel (ArcBlueEQ32AudioProcessor& p)
         setupCap (c.gainLabel, "GAIN");
         setupCap (c.qLabel, "Q");
     }
-
-    startTimerHz (30);
-}
-
-ParametricPanel::~ParametricPanel()
-{
-    stopTimer();
-}
-
-void ParametricPanel::visibilityChanged()
-{
-    if (isVisible())
-        refreshCurve();
-}
-
-void ParametricPanel::timerCallback()
-{
-    if (isShowing())
-        refreshCurve();
 }
 
 juce::Rectangle<float> ParametricPanel::curveBounds() const
@@ -123,105 +111,16 @@ float ParametricPanel::yToDb (float y, juce::Rectangle<float> area) const noexce
     return kCurveMaxDb - t * (kCurveMaxDb - kCurveMinDb);
 }
 
-void ParametricPanel::refreshCurve()
-{
-    const auto area = curveBounds();
-    curvePath.clear();
-    if (area.getWidth() < 4.0f || area.getHeight() < 4.0f)
-        return;
-
-    const int n = juce::jmax (64, (int) area.getWidth());
-    for (int i = 0; i < n; ++i)
-    {
-        const float t = (float) i / (float) (n - 1);
-        const float hz = kPeqMinHz * std::pow (kPeqMaxHz / kPeqMinHz, t);
-        const float db = processor.getParametricResponseDb (hz);
-        const float x = area.getX() + t * area.getWidth();
-        const float y = dbToY (db, area);
-        if (i == 0)
-            curvePath.startNewSubPath (x, y);
-        else
-            curvePath.lineTo (x, y);
-    }
-
-    repaint (curveArea);
-}
-
 void ParametricPanel::paint (juce::Graphics& g)
 {
     ArcBlueLookAndFeel::fillGlossyPanel (g, getLocalBounds().toFloat().reduced (0.5f), 8.0f, true);
-
-    const auto area = curveBounds();
-    g.setColour (colours::glass);
-    g.fillRoundedRectangle (area.expanded (4.0f, 3.0f), 6.0f);
-
-    const float gridHz[] { 20.0f, 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f, 20000.0f };
-    g.setFont (juce::FontOptions (9.0f));
-    for (float hz : gridHz)
-    {
-        const float x = freqToX (hz, area);
-        g.setColour (colours::steel.withAlpha (0.85f));
-        g.drawVerticalLine (juce::roundToInt (x), area.getY(), area.getBottom());
-        g.setColour (colours::textSecondary.withAlpha (0.8f));
-        const auto label = hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 0 : 0) + "k"
-                                         : juce::String ((int) hz);
-        g.drawText (label, juce::Rectangle<float> (x - 14.0f, area.getBottom() - 12.0f, 28.0f, 12.0f),
-                    juce::Justification::centred);
-    }
-
-    for (float db : { -12.0f, 0.0f, 12.0f })
-    {
-        const float y = dbToY (db, area);
-        g.setColour (db == 0.0f ? colours::arc.withAlpha (0.35f) : colours::steel.withAlpha (0.8f));
-        g.drawHorizontalLine (juce::roundToInt (y), area.getX(), area.getRight());
-        g.setColour (colours::textSecondary.withAlpha (0.75f));
-        g.drawText ((db > 0.0f ? "+" : "") + juce::String ((int) db),
-                    juce::Rectangle<float> (area.getX() + 2.0f, y - 10.0f, 28.0f, 10.0f),
-                    juce::Justification::centredLeft);
-    }
-
-    if (! curvePath.isEmpty())
-    {
-        juce::Path fill = curvePath;
-        fill.lineTo (area.getRight(), dbToY (0.0f, area));
-        fill.lineTo (area.getX(), dbToY (0.0f, area));
-        fill.closeSubPath();
-        g.setColour (colours::arc.withAlpha (0.12f));
-        g.fillPath (fill);
-
-        g.setColour (colours::arc.withAlpha (0.28f));
-        g.strokePath (curvePath, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setColour (colours::arc);
-        g.strokePath (curvePath, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    }
-
-    for (int b = 0; b < kNumPeqBands; ++b)
-    {
-        const bool on = processor.apvts.getRawParameterValue (peqIds::on (b))->load() > 0.5f;
-        const float hz = processor.apvts.getRawParameterValue (peqIds::freq (b))->load();
-        const float gain = on ? processor.apvts.getRawParameterValue (peqIds::gain (b))->load() : 0.0f;
-        const float x = freqToX (hz, area);
-        const float y = dbToY (gain, area);
-        const float r = dragBand == b ? 6.5f : 5.0f;
-        g.setColour (colours::arc.withAlpha (on ? 0.28f : 0.10f));
-        g.fillEllipse (x - r - 3.0f, y - r - 3.0f, (r + 3.0f) * 2.0f, (r + 3.0f) * 2.0f);
-        g.setColour (on ? colours::arc : colours::steel);
-        g.fillEllipse (x - r, y - r, r * 2.0f, r * 2.0f);
-        g.setColour (colours::chrome);
-        g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-        g.drawText (juce::String (b + 1), juce::Rectangle<float> (x - 8.0f, y - 18.0f, 16.0f, 10.0f),
-                    juce::Justification::centred);
-    }
-
-    g.setColour (colours::textSecondary);
-    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-    g.drawText ("20 Hz  -  20 kHz", curveArea.reduced (10, 4), juce::Justification::topRight);
 }
 
 void ParametricPanel::resized()
 {
     auto area = getLocalBounds().reduced (10, 8);
     curveArea = area.removeFromTop (juce::jmax (96, area.getHeight() * 42 / 100));
+    curveOverlay.setBounds (curveArea);
     area.removeFromTop (6);
 
     const int colW = area.getWidth() / kNumPeqBands;
@@ -245,8 +144,6 @@ void ParametricPanel::resized()
         place (c.gainLabel, c.gain);
         place (c.qLabel, c.q);
     }
-
-    refreshCurve();
 }
 
 int ParametricPanel::hitBand (juce::Point<float> p) const
@@ -311,7 +208,7 @@ void ParametricPanel::mouseDrag (const juce::MouseEvent& e)
     const auto area = curveBounds();
     setParam (dragFreqId, xToFreq (e.position.x, area));
     setParam (dragGainId, juce::jlimit (-kPeqGainRangeDb, kPeqGainRangeDb, yToDb (e.position.y, area)));
-    refreshCurve();
+    curveOverlay.markDirty();
 }
 
 void ParametricPanel::mouseUp (const juce::MouseEvent&)

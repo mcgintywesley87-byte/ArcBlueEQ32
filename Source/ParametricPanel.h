@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ParametricCurveOverlay.h"
 #include "PluginProcessor.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -10,24 +11,20 @@
 
 namespace arcblue
 {
-/** Glossy parametric faceplate: live log response curve plus Freq / Gain / Q / ON per band. */
-class ParametricPanel final : public juce::Component,
-                              private juce::Timer
+/** Glossy parametric faceplate: neon response curve plus Freq / Gain / Q / ON per band. */
+class ParametricPanel final : public juce::Component
 {
 public:
     explicit ParametricPanel (ArcBlueEQ32AudioProcessor&);
-    ~ParametricPanel() override;
+    ~ParametricPanel() override = default;
 
     void paint (juce::Graphics&) override;
     void resized() override;
-    void visibilityChanged() override;
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
 private:
-    void timerCallback() override;
-    void refreshCurve();
     juce::Rectangle<float> curveBounds() const;
     float freqToX (float hz, juce::Rectangle<float> area) const noexcept;
     float dbToY (float db, juce::Rectangle<float> area) const noexcept;
@@ -42,6 +39,7 @@ private:
     using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     ArcBlueEQ32AudioProcessor& processor;
+    ParametricCurveOverlay curveOverlay;
 
     struct BandControls
     {
@@ -54,7 +52,6 @@ private:
     };
 
     std::array<BandControls, kNumPeqBands> bands;
-    juce::Path curvePath;
     juce::Rectangle<int> curveArea;
     int dragBand = -1;
     juce::String dragFreqId, dragGainId;
